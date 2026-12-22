@@ -6,7 +6,7 @@ import pytest
 from ghala import VERSION, Ghala
 from ghala.errors import GhalaError
 
-from .conftest import KEY, make_rig
+from .conftest import KEY, Fake, make_rig
 
 
 def test_refuses_to_start_without_a_key():
@@ -16,12 +16,11 @@ def test_refuses_to_start_without_a_key():
 
 def test_reads_the_key_from_the_environment(monkeypatch):
     monkeypatch.setenv("GHALA_KEY", "ghala_test_envkey_secret")
-    fake_rig = make_rig(api_key=None)
-    fake_rig.ghala._api_key = "ghala_test_envkey_secret"
-    fake_rig.http.reply(200, {"wallet": {}})
-    fake_rig.ghala.wallet.balance()
-    assert fake_rig.http.header("authorization") == "Bearer ghala_test_envkey_secret"
-    assert Ghala().is_test_key()
+    fake = Fake().reply(200, {"wallet": {}})
+    g = Ghala(http_client=httpx.Client(transport=httpx.MockTransport(fake)))
+    g.wallet.balance()
+    assert fake.header("authorization") == "Bearer ghala_test_envkey_secret"
+    assert g.is_test_key()
 
 
 def test_base_url_default_and_overrides(monkeypatch):
@@ -75,3 +74,29 @@ def test_package_version_and_exported_version_agree():
     from ghala import __version__
 
     assert __version__ == VERSION == version("ghala")
+
+
+def test_the_key_is_not_visible_through_vars_repr_str_or_a_dump():
+    g = make_rig().ghala
+    seen = " ".join(
+        [repr(vars(g)), repr(g.__dict__), repr(g), str(g), repr(vars(g.messages)), repr(vars(g)["_api_key"])]
+    )
+    assert "secretsecretsecret" not in seen
+    with pytest.raises(TypeError):
+        pickle.dumps(vars(g)["_api_key"])
+
+
+def test_a_redirect_is_an_error_and_is_not_retried(rig):
+    rig.http.reply(301, None, {"Location": "https://elsewhere.test/v1/messages"})
+    with pytest.raises(GhalaError) as e:
+        rig.ghala.messages.send(channel="sms", from_="ACME", to="255712345678", text="Hi")
+    assert (e.value.error_code, e.value.status, e.value.retryable) == ("unexpected_redirect", 301, False)
+    assert len(rig.http.requests) == 1
+
+
+def test_a_stalled_or_cut_body_is_a_network_error(make):
+    r = make(max_retries=0)
+    r.http.fail(httpx.ReadError("cut"))
+    with pytest.raises(GhalaError) as e:
+        r.ghala.wallet.balance()
+    assert e.value.error_code == "network_error"

@@ -43,14 +43,12 @@ def sms(to, text="Ghala SDK sandbox check"):
 
 
 def guard(call):
-    """A sandbox cap, a paused sandbox or a key without the scope is not a bug in the SDK: skip."""
+    """A sandbox cap or a paused sandbox is not a bug in the SDK: skip. Anything else, a missing scope included, fails."""
     try:
         return call()
     except GhalaError as e:
         if e.error_code in SANDBOX_SKIPS:
             pytest.skip(f"The sandbox said {e.error_code}: {e.message}")
-        if e.status == 403:
-            pytest.skip(f"This test key lacks a scope for this call ({e.error_code}).")
         raise
 
 

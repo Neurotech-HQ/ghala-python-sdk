@@ -98,6 +98,17 @@ def read_answer(status: int, headers: Mapping[str, str], text: str, key: Optiona
                 idempotency_key=key,
                 rate_limit=rate_limit,
             ) from None
+    if 300 <= status < 400:
+        # Never follow a redirect: it would send the key to another host. A base URL like http://... gets here.
+        raise GhalaError(
+            f"Ghala answered with a redirect (HTTP {status}). Check the base URL: it should be https://api.ghala.io.",
+            status=status,
+            error_code="unexpected_redirect",
+            retryable=False,
+            request_id=request_id,
+            idempotency_key=key,
+            rate_limit=rate_limit,
+        )
     if status >= 400:
         raise GhalaError.from_response(
             status,

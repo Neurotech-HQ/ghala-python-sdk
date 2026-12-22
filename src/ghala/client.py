@@ -26,26 +26,46 @@ def _setup(api_key: Optional[str], base_url: Optional[str]) -> tuple:
     if not key:
         raise ValueError("No Ghala key. Pass one, or set the GHALA_KEY environment variable.")
     url = (base_url or os.environ.get("GHALA_API_URL") or DEFAULT_BASE_URL).rstrip("/")
-    return key, url
+    return _Secret(key), url
+
+
+class _Secret:
+    """Holds the key so vars(client), repr and logs show only a masked form."""
+
+    __slots__ = ("_value",)
+
+    def __init__(self, value: str) -> None:
+        self._value = value
+
+    def reveal(self) -> str:
+        return self._value
+
+    def __repr__(self) -> str:
+        return f"{self._value[:15]}..."
+
+    __str__ = __repr__
+
+    def __reduce__(self) -> Any:
+        raise TypeError("A Ghala key is not picklable.")
 
 
 class _ClientBase:
-    _api_key: str
+    _api_key: _Secret
     base_url: str
     timeout: float
     max_retries: int
 
     def is_test_key(self) -> bool:
         """True for a ghala_test_ key, which sends through the sandbox and costs nothing."""
-        return self._api_key.startswith("ghala_test_")
+        return self._api_key.reveal().startswith("ghala_test_")
 
     def _prepare(self, call: Call) -> tuple:
         key = _core.resolve_key(call.idempotency_key) if call.idempotent else None
-        headers = _core.build_headers(self._api_key, key, call.body is not None)
+        headers = _core.build_headers(self._api_key.reveal(), key, call.body is not None)
         return key, headers, self.base_url + call.path
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}(base_url={self.base_url!r}, key={self._api_key[:15]!r}...)"
+        return f"{type(self).__name__}(base_url={self.base_url!r}, key={self._api_key!r})"
 
     def __getstate__(self) -> Dict[str, Any]:
         raise TypeError("A Ghala client holds your key and is not picklable.")
