@@ -26,7 +26,27 @@ def _setup(api_key: Optional[str], base_url: Optional[str]) -> tuple:
     if not key:
         raise ValueError("No Ghala key. Pass one, or set the GHALA_KEY environment variable.")
     url = (base_url or os.environ.get("GHALA_API_URL") or DEFAULT_BASE_URL).rstrip("/")
+    _assert_secure(url)
     return _Secret(key), url
+
+
+def _assert_secure(url: str) -> None:
+    """The key goes in a header on every call, so it only travels over https. Loopback is allowed for local testing."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        raise ValueError(f"The Ghala base URL is not a valid URL: {url}") from None
+    loopback = host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
+    if parts.scheme == "https" and host:
+        return
+    if parts.scheme == "http" and loopback:
+        return
+    raise ValueError(
+        "The Ghala base URL must be https, so the key is never sent in clear text. http is only allowed for localhost."
+    )
 
 
 class _Secret:

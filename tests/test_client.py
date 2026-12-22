@@ -100,3 +100,22 @@ def test_a_stalled_or_cut_body_is_a_network_error(make):
     with pytest.raises(GhalaError) as e:
         r.ghala.wallet.balance()
     assert e.value.error_code == "network_error"
+
+
+@pytest.mark.parametrize("url", ["http://api.ghala.io", "ftp://x.test", "not a url", "https://"])
+def test_refuses_a_base_url_that_would_send_the_key_in_clear_text(url):
+    with pytest.raises(ValueError):
+        Ghala("ghala_test_a_b", base_url=url)
+
+
+@pytest.mark.parametrize(
+    "url", ["https://api.ghala.io", "http://localhost:8080", "http://127.0.0.1:9", "http://[::1]:9"]
+)
+def test_allows_https_and_loopback_http(url):
+    Ghala("ghala_test_a_b", base_url=url)
+
+
+def test_also_checks_the_environment_url(monkeypatch):
+    monkeypatch.setenv("GHALA_API_URL", "http://api.ghala.io")
+    with pytest.raises(ValueError):
+        Ghala("ghala_test_a_b")
