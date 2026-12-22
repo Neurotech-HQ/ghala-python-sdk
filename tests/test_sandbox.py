@@ -53,7 +53,7 @@ def guard(call):
 
 
 def test_a_send_answers_and_a_replay_on_the_same_key_sends_nothing_new(ghala, phone):
-    key = f"sdk-sandbox-{secrets.token_hex(8)}"
+    key = f"sdk_sandbox-{secrets.token_hex(8)}"
     first = guard(lambda: ghala.messages.send(**sms(phone), idempotency_key=key))
     again = ghala.messages.send(**sms(phone), idempotency_key=key)
     assert first.job_id and not first.meta.replayed and first.meta.idempotency_key == key
@@ -62,7 +62,7 @@ def test_a_send_answers_and_a_replay_on_the_same_key_sends_nothing_new(ghala, ph
 
 
 def test_the_same_key_with_a_different_body_is_refused(ghala, phone):
-    key = f"sdk-sandbox-{secrets.token_hex(8)}"
+    key = f"sdk_sandbox-{secrets.token_hex(8)}"
     guard(lambda: ghala.messages.send(**sms(phone, "first"), idempotency_key=key))
     with pytest.raises(GhalaError) as e:
         ghala.messages.send(**sms(phone, "second"), idempotency_key=key)
@@ -85,7 +85,7 @@ def test_a_sent_message_can_be_read_back_and_listed(ghala, phone):
 
 
 def test_a_wrong_otp_code_is_invalid_code(ghala, phone):
-    sent = guard(lambda: ghala.otp.send(identifier=phone, channels=["sms"], purpose="sdk-sandbox"))
+    sent = guard(lambda: ghala.otp.send(identifier=phone, channels=["sms"], purpose="sdk_sandbox"))
     assert sent.otp_id
     with pytest.raises(GhalaError) as e:
         ghala.otp.verify(otp_id=sent.otp_id, code="000000")
