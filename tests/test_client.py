@@ -1,5 +1,4 @@
 import pickle
-import re
 
 import httpx
 import pytest
@@ -71,14 +70,8 @@ def test_an_answer_that_is_not_json_is_an_error(make):
 
 
 def test_package_version_and_exported_version_agree():
-    from pathlib import Path
-
-    import tomllib
+    from importlib.metadata import version
 
     from ghala import __version__
 
-    assert __version__ == VERSION
-    assert re.search(f'VERSION = "{VERSION}"', (Path(__file__).parent.parent / "src/ghala/_version.py").read_text())
-    assert (
-        "version" in tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())["project"]["dynamic"]
-    )
+    assert __version__ == VERSION == version("ghala")
