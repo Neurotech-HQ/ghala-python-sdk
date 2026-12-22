@@ -1,0 +1,71 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12', '3.13']
+    name: Python ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest
+
+  quality:
+    name: Lint, types and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - run: python3 scripts/gen_async.py --check
+      - run: python -m build
+      - name: The wheel installs and imports on its own
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          /tmp/clean/bin/python -c "import ghala; g = ghala.Ghala('ghala_test_ci_check'); assert g.is_test_key(); print('wheel ok', ghala.__version__)"
+      - name: The package ships what it should
+        run: |
+          python - <<'PY'
+          import glob, tarfile, zipfile
+          wheel = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          for need in ("ghala/__init__.py", "ghala/py.typed", "ghala/aresources.py"):
+              assert need in wheel, f"missing from the wheel: {need}"
+          sdist = tarfile.open(glob.glob("dist/*.tar.gz")[0]).getnames()
+          bad = [n for n in sdist if "/tests/" in n or "/spec/" in n or "/.github/" in n]
+          assert not bad, f"should not ship: {bad}"
+          PY
+
+  sandbox:
+    # Sends through the test-key sandbox. Skipped on forks, where the secret is absent.
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -m sandbox
+        env:
+          GHALA_TEST_KEY: ${{ secrets.GHALA_TEST_KEY }}
+          GHALA_TEST_PHONE: ${{ secrets.GHALA_TEST_PHONE }}

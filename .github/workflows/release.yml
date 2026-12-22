@@ -1,0 +1,46 @@
+name: Release
+
+# Push a tag like v0.1.0. The tag must match src/ghala/_version.py. The checks run again, then the package is
+# published to PyPI and a GitHub release is made.
+# Needs the repository secret PYPI_TOKEN: a PyPI API token scoped to the project `ghala`.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Tag matches the version
+        run: |
+          version="$(python -c "import re; print(re.search(r'VERSION = \"([^\"]+)\"', open('src/ghala/_version.py').read()).group(1))")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match _version.py $version" >&2
+            exit 1
+          fi
+
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: mypy
+      - run: pytest
+      - run: python -m build
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_TOKEN }}
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes dist/*
