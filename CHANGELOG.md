@@ -4,6 +4,10 @@ This project follows [semantic versioning](https://semver.org).
 
 ## 0.1.0
 
+- A base URL that is not https is refused, except for localhost.
+- A key with a space, a newline or another character that could break a header is refused.
+- An answer larger than 10 MB is refused with `response_too_large`.
+- A webhook timestamp with non-ASCII digits fails verification cleanly instead of raising.
 First release. It replaces the earlier private code in this repository.
 
 - Sync `Ghala` and async `AsyncGhala` clients on httpx.

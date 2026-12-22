@@ -50,7 +50,7 @@ def verify_webhook(
         raise GhalaWebhookVerificationError(
             "No webhook signing secret. It starts with whsec_ and is shown once in the dashboard."
         )
-    if not timestamp.isdigit():
+    if not (timestamp.isascii() and timestamp.isdigit()):
         raise GhalaWebhookVerificationError("The delivery has no valid X-Ghala-Timestamp header.")
     if abs(current - int(timestamp)) > tolerance_seconds:
         raise GhalaWebhookVerificationError("The delivery is too old, or the clock differs. It may be a replay.")

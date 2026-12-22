@@ -4,6 +4,8 @@ The official Python library for [Ghala](https://ghala.io): send SMS and WhatsApp
 
 Sync and async clients. Typed. One dependency: `httpx`.
 
+> **Keep your key on the server.** A Ghala key must never go to a browser, a mobile app or a public repository. Read it from `GHALA_KEY`. If it leaks, revoke it in the dashboard and make a new one. See [SECURITY.md](SECURITY.md).
+
 ## Install
 
 ```bash

@@ -79,6 +79,27 @@ def _rate_limit(headers: Mapping[str, str]) -> Optional[RateLimit]:
     return RateLimit(int(vals[0]), int(vals[1]), int(vals[2]))  # type: ignore[arg-type]
 
 
+MAX_BODY = 10_000_000
+"""The most an answer may hold, in bytes. Ghala answers are small; more is refused, not read into memory."""
+
+
+def check_size(size: int, status: int, key: Optional[str]) -> None:
+    if size > MAX_BODY:
+        raise GhalaError(
+            "The answer is larger than the SDK accepts.",
+            status=status,
+            error_code="response_too_large",
+            retryable=False,
+            idempotency_key=key,
+        )
+
+
+def check_declared_size(headers: Mapping[str, str], status: int, key: Optional[str]) -> None:
+    declared = headers.get("content-length", "")
+    if declared.isascii() and declared.isdigit():
+        check_size(int(declared), status, key)
+
+
 def read_answer(status: int, headers: Mapping[str, str], text: str, key: Optional[str]) -> Tuple[Dict[str, Any], Meta]:
     """Turns an HTTP answer into (data, meta), or raises GhalaError. `headers` must be lower-cased."""
     request_id = headers.get("x-request-id")

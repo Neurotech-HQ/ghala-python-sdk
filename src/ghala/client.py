@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 from typing import Any, AsyncIterator, Callable, Dict, Iterator, Mapping, Optional
 
@@ -25,6 +26,9 @@ def _setup(api_key: Optional[str], base_url: Optional[str]) -> tuple:
     key = (api_key or os.environ.get("GHALA_KEY") or "").strip()
     if not key:
         raise ValueError("No Ghala key. Pass one, or set the GHALA_KEY environment variable.")
+    # Visible ASCII only: a space, a newline or a control character would let a key break out of its header.
+    if not re.fullmatch(r"[\x21-\x7e]+", key):
+        raise ValueError("The Ghala key has a space, a newline or another character it cannot hold. Check it.")
     url = (base_url or os.environ.get("GHALA_API_URL") or DEFAULT_BASE_URL).rstrip("/")
     _assert_secure(url)
     return _Secret(key), url
@@ -143,19 +147,26 @@ class Ghala(_ClientBase):
 
     def _once(self, call: Call, url: str, headers: Dict[str, str], key: Optional[str]) -> tuple:
         try:
-            response = self._http.request(
+            with self._http.stream(
                 call.method,
                 url,
                 headers=headers,
                 params=_core.query_pairs(call.query) or None,
                 content=None if call.body is None else _json(call.body),
                 timeout=self.timeout,
-            )
+            ) as response:
+                answer_headers = _lower(response.headers)
+                _core.check_declared_size(answer_headers, response.status_code, key)
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    body += chunk
+                    _core.check_size(len(body), response.status_code, key)
+                status = response.status_code
         except httpx.TimeoutException as cause:
             raise _core.network_error(cause, True, self.timeout, key) from cause
         except httpx.HTTPError as cause:
             raise _core.network_error(cause, False, self.timeout, key) from cause
-        return _core.read_answer(response.status_code, _lower(response.headers), response.text, key)
+        return _core.read_answer(status, answer_headers, body.decode("utf-8", errors="replace"), key)
 
     def page(self, path: str, query: Mapping[str, Any], convert: Callable[[dict, Meta], Any]) -> Page:
         def build(q: Mapping[str, Any]) -> Page:
@@ -216,19 +227,26 @@ class AsyncGhala(_ClientBase):
 
     async def _once(self, call: Call, url: str, headers: Dict[str, str], key: Optional[str]) -> tuple:
         try:
-            response = await self._http.request(
+            async with self._http.stream(
                 call.method,
                 url,
                 headers=headers,
                 params=_core.query_pairs(call.query) or None,
                 content=None if call.body is None else _json(call.body),
                 timeout=self.timeout,
-            )
+            ) as response:
+                answer_headers = _lower(response.headers)
+                _core.check_declared_size(answer_headers, response.status_code, key)
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    body += chunk
+                    _core.check_size(len(body), response.status_code, key)
+                status = response.status_code
         except httpx.TimeoutException as cause:
             raise _core.network_error(cause, True, self.timeout, key) from cause
         except httpx.HTTPError as cause:
             raise _core.network_error(cause, False, self.timeout, key) from cause
-        return _core.read_answer(response.status_code, _lower(response.headers), response.text, key)
+        return _core.read_answer(status, answer_headers, body.decode("utf-8", errors="replace"), key)
 
     async def page(self, path: str, query: Mapping[str, Any], convert: Callable[[dict, Meta], Any]) -> AsyncPage:
         async def build(q: Mapping[str, Any]) -> AsyncPage:
